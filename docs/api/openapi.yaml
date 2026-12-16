@@ -1,0 +1,499 @@
+openapi: 3.2.0
+info:
+  title: Configurable Clock Demo API
+  version: 1.0.0
+  summary: API de demostración de reloj configurable y flujo electoral temporal
+  description: >-
+    API de ejemplo en Java 25 y Spring Boot 4.2 para gestionar y simular el tiempo
+    de la aplicación con `java.time.Clock` en zona horaria `America/Guatemala`,
+    validando un flujo electoral dependiente de ventanas temporales.
+servers:
+  - url: /
+    description: Servidor actual (URL relativa)
+tags:
+  - name: Reloj configurable
+    description: Consulta, simulación y restablecimiento de la fecha y hora de la aplicación en `America/Guatemala`.
+  - name: Flujo electoral simulado
+    description: Endpoints de demostración cuyas reglas dependen de la fecha y hora provista por el reloj inyectado.
+
+paths:
+  /api/clock:
+    get:
+      tags:
+        - Reloj configurable
+      operationId: getClockStatus
+      summary: Consultar estado del reloj
+      description: >-
+        Devuelve la fecha y hora actual de la aplicación, la fecha y hora real,
+        la zona horaria, el desfase aplicado y si el tiempo está simulado.
+      responses:
+        '200':
+          description: Estado actual del reloj.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClockStatusResponse'
+    put:
+      tags:
+        - Reloj configurable
+      operationId: setSimulatedClock
+      summary: Establecer fecha y hora simulada
+      description: >-
+        Calcula un desfase respecto al tiempo real para simular una fecha pasada
+        o futura en `America/Guatemala`. El tiempo continúa avanzando naturalmente.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetClockRequest'
+      responses:
+        '200':
+          description: Tiempo simulado actualizado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClockStatusResponse'
+        '400':
+          description: Fecha faltante o formato inválido (no se permite sufijo `Z` ni desfase de zona).
+
+  /api/clock/reset:
+    post:
+      tags:
+        - Reloj configurable
+      operationId: resetClock
+      summary: Restablecer reloj al tiempo real
+      description: >-
+        Elimina el desfase aplicado para que la aplicación vuelva a utilizar
+        la fecha y hora real del sistema en `America/Guatemala`.
+      responses:
+        '200':
+          description: Reloj restablecido al tiempo real.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClockStatusResponse'
+
+  /api/elections:
+    post:
+      tags:
+        - Flujo electoral simulado
+      operationId: createElection
+      summary: Crear elección
+      description: >-
+        Registra una nueva elección en memoria en fase `CONFIGURACION` con sus cinco
+        hitos temporales en orden estrictamente cronológico.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateElectionRequest'
+      responses:
+        '201':
+          description: Elección creada en fase `CONFIGURACION`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StepResult'
+        '400':
+          description: Código faltante o fechas incompletas o desordenadas.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '409':
+          description: El código de elección ya existe.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+
+  /api/elections/{code}:
+    get:
+      tags:
+        - Flujo electoral simulado
+      operationId: getElection
+      summary: Consultar elección
+      description: >-
+        Devuelve la fase actual y las cinco fechas configuradas para la elección.
+      parameters:
+        - $ref: '#/components/parameters/ElectionCode'
+      responses:
+        '200':
+          description: Detalle y calendario de la elección.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ElectionDetail'
+        '400':
+          $ref: '#/components/responses/UnknownElection'
+
+  /api/elections/{code}/parties:
+    post:
+      tags:
+        - Flujo electoral simulado
+      operationId: registerParty
+      summary: Simular registro de partido
+      description: >-
+        Valida que la elección esté en fase `CONFIGURACION` y que la fecha del reloj
+        no supere `partyRegistrationDeadline`. No requiere cuerpo.
+      parameters:
+        - $ref: '#/components/parameters/ElectionCode'
+      responses:
+        '201':
+          description: Registro de partido aceptado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StepResult'
+        '400':
+          $ref: '#/components/responses/UnknownElection'
+        '409':
+          $ref: '#/components/responses/PhaseOrDeadlineConflict'
+
+  /api/elections/{code}/candidacies:
+    post:
+      tags:
+        - Flujo electoral simulado
+      operationId: registerCandidacy
+      summary: Simular registro de candidatura
+      description: >-
+        Valida que la elección esté en fase `CONFIGURACION` y que la fecha del reloj
+        no supere `candidacyRegistrationDeadline`. No requiere cuerpo.
+      parameters:
+        - $ref: '#/components/parameters/ElectionCode'
+      responses:
+        '201':
+          description: Registro de candidatura aceptado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StepResult'
+        '400':
+          $ref: '#/components/responses/UnknownElection'
+        '409':
+          $ref: '#/components/responses/PhaseOrDeadlineConflict'
+
+  /api/elections/{code}/schedule:
+    post:
+      tags:
+        - Flujo electoral simulado
+      operationId: scheduleElection
+      summary: Programar elección
+      description: >-
+        Cambia la fase de `CONFIGURACION` a `PROGRAMADA` únicamente después de
+        superado `candidacyRegistrationDeadline`. No requiere cuerpo.
+      parameters:
+        - $ref: '#/components/parameters/ElectionCode'
+      responses:
+        '200':
+          description: Elección pasada a fase `PROGRAMADA`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StepResult'
+        '400':
+          $ref: '#/components/responses/UnknownElection'
+        '409':
+          $ref: '#/components/responses/PhaseOrDeadlineConflict'
+
+  /api/elections/{code}/voters:
+    post:
+      tags:
+        - Flujo electoral simulado
+      operationId: enrollVoter
+      summary: Simular empadronamiento
+      description: >-
+        Valida que la elección esté en fase `PROGRAMADA` y que la fecha del reloj
+        no supere `voterRegistrationDeadline`. No requiere cuerpo.
+      parameters:
+        - $ref: '#/components/parameters/ElectionCode'
+      responses:
+        '201':
+          description: Empadronamiento aceptado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StepResult'
+        '400':
+          $ref: '#/components/responses/UnknownElection'
+        '409':
+          $ref: '#/components/responses/PhaseOrDeadlineConflict'
+
+  /api/elections/{code}/open:
+    post:
+      tags:
+        - Flujo electoral simulado
+      operationId: openElection
+      summary: Abrir jornada electoral
+      description: >-
+        Cambia la fase de `PROGRAMADA` a `ABIERTA` a partir de `electionDayStart`.
+        No requiere cuerpo.
+      parameters:
+        - $ref: '#/components/parameters/ElectionCode'
+      responses:
+        '200':
+          description: Elección pasada a fase `ABIERTA`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StepResult'
+        '400':
+          $ref: '#/components/responses/UnknownElection'
+        '409':
+          $ref: '#/components/responses/PhaseOrDeadlineConflict'
+
+  /api/elections/{code}/votes:
+    post:
+      tags:
+        - Flujo electoral simulado
+      operationId: castVote
+      summary: Simular emisión de voto
+      description: >-
+        Valida que la elección esté en fase `ABIERTA` y que la fecha del reloj sea
+        estrictamente anterior a `electionDayEnd`. No requiere cuerpo.
+      parameters:
+        - $ref: '#/components/parameters/ElectionCode'
+      responses:
+        '201':
+          description: Voto aceptado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StepResult'
+        '400':
+          $ref: '#/components/responses/UnknownElection'
+        '409':
+          $ref: '#/components/responses/PhaseOrDeadlineConflict'
+
+  /api/elections/{code}/close:
+    post:
+      tags:
+        - Flujo electoral simulado
+      operationId: closeElection
+      summary: Cerrar jornada electoral
+      description: >-
+        Cambia la fase de `ABIERTA` a `CERRADA` a partir de `electionDayEnd`.
+        No requiere cuerpo.
+      parameters:
+        - $ref: '#/components/parameters/ElectionCode'
+      responses:
+        '200':
+          description: Elección pasada a fase `CERRADA`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StepResult'
+        '400':
+          $ref: '#/components/responses/UnknownElection'
+        '409':
+          $ref: '#/components/responses/PhaseOrDeadlineConflict'
+
+  /api/elections/{code}/publish:
+    post:
+      tags:
+        - Flujo electoral simulado
+      operationId: publishElection
+      summary: Publicar elección
+      description: >-
+        Cambia la fase de `CERRADA` a `PUBLICADA` como estado final de la demostración.
+        No requiere cuerpo.
+      parameters:
+        - $ref: '#/components/parameters/ElectionCode'
+      responses:
+        '200':
+          description: Elección pasada a fase `PUBLICADA`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StepResult'
+        '400':
+          $ref: '#/components/responses/UnknownElection'
+        '409':
+          $ref: '#/components/responses/PhaseOrDeadlineConflict'
+
+components:
+  parameters:
+    ElectionCode:
+      name: code
+      in: path
+      required: true
+      description: Código identificador de la elección.
+      schema:
+        type: string
+        examples:
+          - electoral-demo-2027
+
+  responses:
+    UnknownElection:
+      description: Código de elección desconocido.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    PhaseOrDeadlineConflict:
+      description: Conflicto de fase o regla temporal según el reloj actual.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+
+  schemas:
+    SetClockRequest:
+      type: object
+      required:
+        - dateTime
+      properties:
+        dateTime:
+          type: string
+          description: Fecha y hora local en `America/Guatemala` (ISO-8601 sin sufijo `Z` ni desfase).
+          examples:
+            - '2027-06-27T07:00:00'
+
+    ClockStatusResponse:
+      type: object
+      properties:
+        applicationTime:
+          type: string
+          format: date-time
+          examples:
+            - '2027-06-27T07:00:00-06:00'
+        realTime:
+          type: string
+          format: date-time
+          examples:
+            - '2026-12-16T10:00:00-06:00'
+        zone:
+          type: string
+          examples:
+            - America/Guatemala
+        offset:
+          type: string
+          examples:
+            - PT4629H
+        offsetSeconds:
+          type: integer
+          format: int64
+          examples:
+            - 16664400
+        simulated:
+          type: boolean
+          examples:
+            - true
+
+    CreateElectionRequest:
+      type: object
+      required:
+        - code
+        - partyRegistrationDeadline
+        - candidacyRegistrationDeadline
+        - voterRegistrationDeadline
+        - electionDayStart
+        - electionDayEnd
+      properties:
+        code:
+          type: string
+          examples:
+            - electoral-demo-2027
+        partyRegistrationDeadline:
+          type: string
+          description: Fecha límite de registro de partidos (`America/Guatemala`, sin `Z`).
+          examples:
+            - '2027-01-31T23:59:59'
+        candidacyRegistrationDeadline:
+          type: string
+          description: Fecha límite de registro de candidaturas (`America/Guatemala`, sin `Z`).
+          examples:
+            - '2027-02-28T23:59:59'
+        voterRegistrationDeadline:
+          type: string
+          description: Fecha límite de empadronamiento (`America/Guatemala`, sin `Z`).
+          examples:
+            - '2027-05-31T23:59:59'
+        electionDayStart:
+          type: string
+          description: Inicio de la jornada electoral (`America/Guatemala`, sin `Z`).
+          examples:
+            - '2027-06-27T07:00:00'
+        electionDayEnd:
+          type: string
+          description: Fin de la jornada electoral (`America/Guatemala`, sin `Z`).
+          examples:
+            - '2027-06-27T18:00:00'
+
+    StepResult:
+      type: object
+      properties:
+        code:
+          type: string
+          examples:
+            - electoral-demo-2027
+        phase:
+          type: string
+          enum:
+            - CONFIGURACION
+            - PROGRAMADA
+            - ABIERTA
+            - CERRADA
+            - PUBLICADA
+        action:
+          type: string
+          examples:
+            - created
+        timestamp:
+          type: string
+          examples:
+            - '2027-01-15T12:00:00'
+
+    ElectionDetail:
+      type: object
+      properties:
+        code:
+          type: string
+          examples:
+            - electoral-demo-2027
+        phase:
+          type: string
+          enum:
+            - CONFIGURACION
+            - PROGRAMADA
+            - ABIERTA
+            - CERRADA
+            - PUBLICADA
+        partyRegistrationDeadline:
+          type: string
+          examples:
+            - '2027-01-31T23:59:59'
+        candidacyRegistrationDeadline:
+          type: string
+          examples:
+            - '2027-02-28T23:59:59'
+        voterRegistrationDeadline:
+          type: string
+          examples:
+            - '2027-05-31T23:59:59'
+        electionDayStart:
+          type: string
+          examples:
+            - '2027-06-27T07:00:00'
+        electionDayEnd:
+          type: string
+          examples:
+            - '2027-06-27T18:00:00'
+
+    ProblemDetail:
+      type: object
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+          format: uri

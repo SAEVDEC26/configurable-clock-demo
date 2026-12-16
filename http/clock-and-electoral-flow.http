@@ -1,0 +1,78 @@
+@baseUrl = http://localhost:8080
+@electionCode = electoral-demo-2027
+
+### 1. Consultar el estado inicial del reloj (200).
+GET {{baseUrl}}/api/clock
+
+### 2. Ajustar el reloj dentro de la ventana de registro de partidos y candidaturas (200).
+PUT {{baseUrl}}/api/clock
+Content-Type: application/json
+
+{"dateTime":"2027-01-15T12:00:00"}
+
+### 3. Crear la elección con sus fechas en fase CONFIGURACION (201).
+POST {{baseUrl}}/api/elections
+Content-Type: application/json
+
+{
+  "code": "{{electionCode}}",
+  "partyRegistrationDeadline": "2027-01-31T23:59:59",
+  "candidacyRegistrationDeadline": "2027-02-28T23:59:59",
+  "voterRegistrationDeadline": "2027-05-31T23:59:59",
+  "electionDayStart": "2027-06-27T07:00:00",
+  "electionDayEnd": "2027-06-27T18:00:00"
+}
+
+### 3b. Consultar fase actual y fechas de la elección (200).
+GET {{baseUrl}}/api/elections/{{electionCode}}
+
+### 4. Simular registro de partido sin cuerpo (201).
+POST {{baseUrl}}/api/elections/{{electionCode}}/parties
+
+### 5. Simular registro de candidatura sin cuerpo (201).
+POST {{baseUrl}}/api/elections/{{electionCode}}/candidacies
+
+### 6. Verificar que programar antes del límite de candidaturas falla (409).
+POST {{baseUrl}}/api/elections/{{electionCode}}/schedule
+
+### 7. Avanzar el reloj después del límite de candidaturas (200).
+PUT {{baseUrl}}/api/clock
+Content-Type: application/json
+
+{"dateTime":"2027-03-01T12:00:00"}
+
+### 8. Programar la elección (200, PROGRAMADA).
+POST {{baseUrl}}/api/elections/{{electionCode}}/schedule
+
+### 9. Simular empadronamiento sin cuerpo (201).
+POST {{baseUrl}}/api/elections/{{electionCode}}/voters
+
+### 10. Avanzar el reloj al día de la elección (200).
+PUT {{baseUrl}}/api/clock
+Content-Type: application/json
+
+{"dateTime":"2027-06-27T08:00:00"}
+
+### 11. Abrir la jornada electoral (200, ABIERTA).
+POST {{baseUrl}}/api/elections/{{electionCode}}/open
+
+### 12. Simular emisión de voto sin cuerpo (201).
+POST {{baseUrl}}/api/elections/{{electionCode}}/votes
+
+### 13. Avanzar el reloj después del cierre (200).
+PUT {{baseUrl}}/api/clock
+Content-Type: application/json
+
+{"dateTime":"2027-06-27T18:01:00"}
+
+### 14. Verificar que votar después del cierre falla (409).
+POST {{baseUrl}}/api/elections/{{electionCode}}/votes
+
+### 15. Cerrar la jornada electoral (200, CERRADA).
+POST {{baseUrl}}/api/elections/{{electionCode}}/close
+
+### 16. Publicar la elección (200, PUBLICADA).
+POST {{baseUrl}}/api/elections/{{electionCode}}/publish
+
+### 17. Restablecer el reloj al tiempo real (200, simulated: false).
+POST {{baseUrl}}/api/clock/reset
